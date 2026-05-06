@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MBOB Overlay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* Sleek dark console palette */
+    --bg-0:        #05060a;   /* deepest black */
+    --bg-1:        #0b0d14;
+    --bg-2:        #13151f;
+    --line:        #23283a;   /* thin cold border */
+    --line-hi:     #3a4160;
+    --line-soft:   #151826;
+    --cyan:        #4ae8ff;
+    --cyan-d:      #16869e;
+    --steel:       #5c7aa3;
+    --violet:      #7a5cff;
+    --violet-d:    #4a2fc4;
+    --ember:       #ff9a3c;
+    --text:        #eaf1ff;
+    --text-dim:    #6b7594;
+    color-scheme: dark;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    font-family: 'Pixelify Sans', 'Silkscreen', monospace;
+    image-rendering: pixelated;
+    -webkit-font-smoothing: none;
+    font-smooth: never;
+  }
+  body { display: flex; align-items: flex-start; justify-content: center; padding: 30px 26px 36px 26px; }
+
+  /* ================= Progress wrapper (frameless) ================= */
+  .progress {
+    position: relative;
+    width: min(860px, 95vw);
+  }
+
+  /* ================= Track (sharp rectangle, dark console HUD) ================= */
+  .track {
+    position: relative;
+    height: 42px;
+    background:
+      /* faint diagonal hatching for texture */
+      repeating-linear-gradient(45deg,
+        rgba(120, 160, 220, 0.035) 0px,
+        rgba(120, 160, 220, 0.035) 6px,
+        transparent                 6px,
+        transparent                 12px),
+      /* deep dark vertical gradient */
+      linear-gradient(180deg, var(--bg-1) 0%, var(--bg-0) 100%);
+    /* Thin double frame: single 1px outer + 1px inset */
+    border: 1px solid var(--line);
+    border-radius: 2px;                     /* sharp rectangular corners */
+    box-shadow:
+      /* inner inset line for the "console" look */
+      inset 0 0 0 1px var(--line-soft),
+      /* top inner shadow for depth */
+      inset 0 2px 4px rgba(0, 0, 0, 0.85),
+      /* subtle bottom highlight */
+      inset 0 -1px 0 rgba(255, 255, 255, 0.03),
+      /* drop shadow so the bar lifts off dark backgrounds */
+      0 4px 14px rgba(0, 0, 0, 0.6);
+    overflow: hidden;
+  }
+
+  /* Corner "brackets" — tick-marks tinted by block color */
+  .progress::before,
+  .progress::after {
+    content: "";
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    pointer-events: none;
+    z-index: 3;
+    border: 1px solid var(--glow, #4ae8ff);
+    opacity: 0.8;
+  }
+  .progress::before {
+    top: -3px; left: -3px;
+    border-right: none;
+    border-bottom: none;
+  }
+  .progress::after {
+    bottom: -3px; right: -3px;
+    border-left: none;
+    border-top: none;
+  }
+  .corner {
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    pointer-events: none;
+    z-index: 3;
+    border: 1px solid var(--glow, #4ae8ff);
+    opacity: 0.8;
+  }
+  .corner.tr { top: -3px; right: -3px; border-left: none; border-bottom: none; }
+  .corner.bl { bottom: -3px; left: -3px; border-right: none; border-top: none; }
+
+  .fill {
+    position: absolute;
+    top: 0; left: 0; bottom: 0;
+    width: 0%;
+    border-radius: 0;                       /* sharp edges */
+    /*
+      Progress color tints from the block's extracted dominant color (--glow).
+      Fallback uses the cyan→violet neon when JS hasn't resolved yet.
+    */
+    background:
+      linear-gradient(180deg,
+        color-mix(in srgb, var(--glow, #4ae8ff) 45%, #ffffff) 0%,
+        var(--glow, #4ae8ff) 42%,
+        color-mix(in srgb, var(--glow, #4ae8ff) 70%, #000000) 100%);
+    box-shadow:
+      /* glossy top highlight */
+      inset 0 1px 0 rgba(255, 255, 255, 0.55),
+      /* shadow at bottom of fill */
+      inset 0 -2px 4px rgba(0, 0, 0, 0.55),
+      /* neon bleed tinted by the block color */
+      0 0 12px color-mix(in srgb, var(--glow, #4ae8ff) 70%, transparent),
+      0 0 24px color-mix(in srgb, var(--glow, #4ae8ff) 45%, transparent);
+    transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Shimmer streak across the fill */
+  .fill::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.45) 50%,
+      transparent 100%);
+    background-size: 90px 100%;
+    background-repeat: no-repeat;
+    animation: shimmer 2.4s linear infinite;
+    mix-blend-mode: screen;
+  }
+  @keyframes shimmer {
+    0%   { background-position: -90px 0; }
+    100% { background-position: calc(100% + 90px) 0; }
+  }
+
+  /* Bright neon "leading edge" right at the fill boundary, tinted by block color */
+  .fill::before {
+    content: "";
+    position: absolute;
+    top: -2px; bottom: -2px; right: -2px;
+    width: 3px;
+    background: color-mix(in srgb, var(--glow, #4ae8ff) 60%, #ffffff);
+    box-shadow:
+      0 0 6px  var(--glow, #4ae8ff),
+      0 0 14px var(--glow, #4ae8ff),
+      0 0 22px color-mix(in srgb, var(--glow, #4ae8ff) 80%, transparent);
+    opacity: 0.95;
+  }
+
+  /* ================= Numbers ================= */
+  .text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: var(--text);
+    font-family: 'Pixelify Sans', monospace;
+    font-weight: 700;
+    font-size: 26px;
+    letter-spacing: 1px;
+    /* Hard pixel shadow + halo tinted by block color */
+    text-shadow:
+      2px 2px 0 #000,
+      0 0 6px  color-mix(in srgb, var(--glow, #4ae8ff) 60%, transparent),
+      0 0 14px color-mix(in srgb, var(--glow, #4ae8ff) 40%, transparent);
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+    z-index: 4;
+    line-height: 1;
+  }
+  .text .sep  { color: var(--text-dim); opacity: 0.85; }
+  .text .goal { color: #ffffff; }
+
+  /* ================= Block icon (free-floating, tinted glow) ================= */
+  .bubble {
+    position: absolute;
+    top: 50%;
+    left: 0%;
+    width: 58px;
+    height: 58px;
+    transform: translate(-50%, -50%);
+    transition: left 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 6;
+    pointer-events: none;
+  }
+  .bubble img {
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    filter:
+      drop-shadow(0 0 4px  var(--glow, #ffffff))
+      drop-shadow(0 0 10px var(--glow, #ffffff))
+      drop-shadow(0 0 20px var(--glow, #ffffff))
+      drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45));
+    animation: bob 1.6s steps(4, end) infinite;
+  }
+  @keyframes bob {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-3px); }
+  }
+
+  /* ================= Winning state (forced GREEN gradient, overrides block color) ================= */
+  .progress.winning .fill {
+    /*
+      When the goal is hit the bar flips to a crisp lime-to-deep-green gradient
+      regardless of which block is active. This ignores --glow on purpose so the
+      victory read is unambiguous.
+    */
+    background:
+      linear-gradient(180deg,
+        #d7ffb0 0%,
+        #6bf04a 30%,
+        #1fa94e 78%,
+        #0e6b32 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.6),
+      inset 0 -2px 4px rgba(0, 40, 10, 0.6),
+      0 0 18px rgba(107, 240, 74, 0.7),
+      0 0 34px rgba(31, 169, 78, 0.55);
+    animation: winPulse 0.5s steps(2, end) infinite;
+  }
+  .progress.winning .fill::before {
+    background: #b8ff8a;
+    box-shadow:
+      0 0 6px  #6bf04a,
+      0 0 14px #6bf04a,
+      0 0 22px rgba(107, 240, 74, 0.85);
+  }
+  /* Corner brackets + text accents all flip to green during the win too */
+  .progress.winning::before,
+  .progress.winning::after,
+  .progress.winning .corner {
+    border-color: #6bf04a;
+    opacity: 0.9;
+  }
+  .progress.winning .text {
+    text-shadow:
+      2px 2px 0 #000,
+      0 0 6px  rgba(107, 240, 74, 0.7),
+      0 0 14px rgba(31, 169, 78, 0.45);
+  }
+  .progress.winning .text .goal {
+    color: #ffffff;
+  }
+  .progress.winning .bubble img {
+    animation: bob 1.6s steps(4, end) infinite, winFlash 0.4s steps(2, end) infinite;
+  }
+  @keyframes winPulse {
+    0%, 100% { filter: brightness(1)    saturate(1);   }
+    50%      { filter: brightness(1.22) saturate(1.2); }
+  }
+  @keyframes winFlash {
+    0%, 100% { filter:
+      drop-shadow(0 0 6px  var(--glow, #fff))
+      drop-shadow(0 0 14px var(--glow, #fff))
+      drop-shadow(0 0 24px var(--glow, #fff))
+      drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45)); }
+    50%      { filter:
+      drop-shadow(0 0 10px var(--glow, #fff))
+      drop-shadow(0 0 22px var(--glow, #fff))
+      drop-shadow(0 0 34px var(--glow, #fff))
+      drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45)); }
+  }
+</style>
+</head>
+<body>
+  <div class="progress" id="progress">
+    <span class="corner tr"></span>
+    <span class="corner bl"></span>
+    <div class="track">
+      <div class="fill" id="fill"></div>
+      <div class="text">
+        <span id="done">0</span>
+        <span class="sep">/</span>
+        <span class="goal" id="goal">100</span>
+      </div>
+    </div>
+    <div class="bubble" id="bubble">
+      <img id="iconImg" crossorigin="anonymous" alt=""
+           src="https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.20/assets/minecraft/textures/block/obsidian.png"/>
+    </div>
+  </div>
+
+<script>
+  const TEXTURE_BASE = "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.20/assets/minecraft/textures/block/";
+  const TEXTURE_MAP = {
+    grass_block: "grass_block_side",
+    podzol: "podzol_side",
+    mycelium: "mycelium_side",
+    dirt_path: "dirt_path_side",
+    oak_log: "oak_log",
+    birch_log: "birch_log_top",
+    spruce_log: "spruce_log",
+    jungle_log: "jungle_log",
+    dark_oak_log: "dark_oak_log",
+    acacia_log: "acacia_log",
+    cherry_log: "cherry_log",
+    mangrove_log: "mangrove_log",
+    bamboo_block: "bamboo_block",
+    tnt: "tnt_side",
+    crafting_table: "crafting_table_side",
+    furnace: "furnace_front",
+    blast_furnace: "blast_furnace_front",
+    smoker: "smoker_front",
+    dispenser: "dispenser_front",
+    dropper: "dropper_front",
+    jukebox: "jukebox_side",
+    note_block: "note_block",
+    bookshelf: "bookshelf",
+    chiseled_bookshelf: "chiseled_bookshelf_side",
+    pumpkin: "pumpkin_side",
+    carved_pumpkin: "carved_pumpkin",
+    jack_o_lantern: "jack_o_lantern",
+    melon: "melon_side",
+    hay_block: "hay_block_side",
+    loom: "loom_side",
+    barrel: "barrel_side",
+    beehive: "beehive_side",
+    bee_nest: "bee_nest_side"
+  };
+
+  const FALLBACK_GLOW = {
+    obsidian:       "#9a5cff",
+    stone:          "#bdbdbd",
+    diamond_block:  "#5df0e3",
+    emerald_block:  "#3bdc6a",
+    gold_block:     "#ffd860",
+    iron_block:     "#e8e8e8",
+    redstone_block: "#ff4d4d",
+    lapis_block:    "#3aa0ff",
+    netherite_block:"#8a7a7a",
+    tnt_side:       "#ff6b4a",
+    crying_obsidian:"#6b36d6",
+    glass:          "#cfefff"
+  };
+
+  let currentTex = null;
+  const iconImg   = document.getElementById('iconImg');
+  const bubbleEl  = document.getElementById('bubble');
+  const progressEl = document.getElementById('progress');
+
+  function applyGlowFromImage(img, mappedName) {
+    // Set --glow on the whole progress wrapper so BOTH the bar fill AND the block
+    // bubble inherit the same block-tinted accent color.
+    const setGlow = (c) => progressEl.style.setProperty('--glow', c);
+    const done = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 16; canvas.height = 16;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, 16, 16);
+        const { data } = ctx.getImageData(0, 0, 16, 16);
+        let r = 0, g = 0, b = 0, count = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const a = data[i + 3];
+          if (a < 20) continue;
+          r += data[i]; g += data[i + 1]; b += data[i + 2];
+          count++;
+        }
+        if (count > 0) {
+          r = Math.round(r / count);
+          g = Math.round(g / count);
+          b = Math.round(b / count);
+          const boost = (v) => Math.min(255, Math.round(v * 1.25 + 30));
+          setGlow(`rgb(${boost(r)}, ${boost(g)}, ${boost(b)})`);
+          return;
+        }
+      } catch (e) { /* CORS */ }
+      setGlow(FALLBACK_GLOW[mappedName] || "#ffffff");
+    };
+    if (img.complete && img.naturalWidth > 0) done();
+    else img.addEventListener('load', done, { once: true });
+    img.addEventListener('error', () => setGlow(FALLBACK_GLOW[mappedName] || "#ffffff"), { once: true });
+  }
+
+  function setTexture(mappedName) {
+    iconImg.onerror = () => {
+      iconImg.onerror = null;
+      iconImg.src = TEXTURE_BASE + 'stone.png';
+    };
+    iconImg.src = TEXTURE_BASE + mappedName + '.png';
+    applyGlowFromImage(iconImg, mappedName);
+  }
+
+  async function tick() {
+    try {
+      const r = await fetch('/status', { cache: 'no-store' });
+      if (!r.ok) throw new Error('bad');
+      const d = await r.json();
+      const goal = Math.max(1, d.hitsRequired | 0);
+      const done = Math.max(0, Math.min(goal, d.hitsDone | 0));
+      const pct = (done / goal) * 100;
+
+      document.getElementById('done').textContent = done;
+      document.getElementById('goal').textContent = goal;
+      document.getElementById('fill').style.width = pct + '%';
+      bubbleEl.style.left = pct + '%';
+
+      const texKey = String(d.texture || '').toLowerCase();
+      const mappedName = TEXTURE_MAP[texKey] || texKey || 'stone';
+      if (mappedName !== currentTex) {
+        currentTex = mappedName;
+        setTexture(mappedName);
+      }
+      progressEl.classList.toggle('winning', !!d.winning);
+    } catch (e) { /* silent */ }
+  }
+
+  applyGlowFromImage(iconImg, 'obsidian');
+  setInterval(tick, 200);
+  tick();
+</script>
+</body>
+</html>

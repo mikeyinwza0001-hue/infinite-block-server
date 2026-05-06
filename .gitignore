@@ -1,0 +1,17 @@
+﻿logs/
+cache/
+crash-reports/
+libraries/
+versions/
+plugins/.paper-remapped/
+plugins/bStats/
+plugins/spark/
+*.log
+*.lck
+session.lock
+usercache.json
+ops.json
+banned-*.json
+whitelist.json
+paper.jar
+start.bat
